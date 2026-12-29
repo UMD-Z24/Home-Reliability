@@ -14,23 +14,30 @@
         milesPerDay: 30 };
     
     const items = [
-         { category: "House", name: "HVAC air filter", size: "16x25x1", lastDone:
-         "2026-10-01", everyDays: 90 },
-         { category: "House", name: "Fridge water filter", size: "Check label", lastDone: "2026-08-15", everyDays: 180},
-         { category: "Car", name: "Car1 engine oil", size: "0W-20",
-            lastDone: "2026-07-10", everyDays: 365,
-            lastMiles: 43000, everyMiles:7500 },
+    { id: "hvac-filter", category: "House", name: "HVAC air filter", size: "16x25x1", everyDays: 90 },
+    { id: "fridge-filter", category: "House", name: "Fridge water filter", size: "Check label", everyDays: 180 },
+    { id: "car1-oil", category: "Car", name: "Car1 engine oil", size: "0W-20", everyDays: 365, everyMiles: 7500 },
+];
 
+const log = [
+    { itemId: "hvac-filter", date: "2026-10-01" },
+    { itemId: "fridge-filter", date: "2026-08-15" },
+    { itemId: "car1-oil", date: "2026-07-10", miles: 43000 },
+];
 
+function lastEntry(item) {
+    const entries = log.filter(entry => entry.itemId === item.id);
+    entries.sort((a, b) => b.date.localeCompare(a.date));
+    return entries[0];
+}
 
-    ];
-
-    function dueDate(item) { 
-        const byTime = new Date(item.lastDone + "T00:00");
+    function dueDate(item) {
+        const last = lastEntry(item); 
+        const byTime = new Date(last.date + "T00:00");
         byTime.setDate(byTime.getDate() + item.everyDays);
         if (!item.everyMiles) return byTime;
 
-        const milesLeft = item.lastMiles + item.everyMiles - car.miles;
+        const milesLeft = last.miles + item.everyMiles- car.miles;
         const byMiles = new Date(car.asOf + "T00:00");
         byMiles.setDate(byMiles.getDate() + Math.round(milesLeft / car.milesPerDay));
         return byMiles < byTime ? byMiles : byTime;   
@@ -48,7 +55,7 @@ for (const category of ["House", "Car"]) {
         const row = document.createElement("li");
         row.textContent = `${item.name} (${item.size}): due ${dueDate(item).toLocaleDateString()}`;
         if (item.everyMiles) {
-            const nextMiles = item.lastMiles 
+            const nextMiles = lastEntry(item).miles 
                 + item.everyMiles;
             row.textContent += ` or at
                  ${nextMiles.toLocaleString()}
