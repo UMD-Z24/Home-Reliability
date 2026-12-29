@@ -6,7 +6,7 @@
 </head>
 <body>
 <h1>Uphome</h1>
-<ul id="list"></ul>
+<div id="list"></div>
 
 <script>
     const car = { miles: 48200, 
@@ -14,10 +14,10 @@
         milesPerDay: 30 };
     
     const items = [
-         { name: "HVAC air filter", size: "16x25x1", lastDone:
+         { category: "House", name: "HVAC air filter", size: "16x25x1", lastDone:
          "2026-10-01", everyDays: 90 },
-         { name: "Fridge water filter", size: "Check label", lastDone: "2026-08-15", everyDays: 180},
-         { name: "Car1 engine oil", size: "0W-20",
+         { category: "House", name: "Fridge water filter", size: "Check label", lastDone: "2026-08-15", everyDays: 180},
+         { category: "Car", name: "Car1 engine oil", size: "0W-20",
             lastDone: "2026-07-10", everyDays: 365,
             lastMiles: 43000, everyMiles:7500 },
 
@@ -38,17 +38,24 @@
 
 items.sort((a, b) => dueDate(a) - dueDate(b));
 
-for (const item of items) {
-    const row = document.createElement("li");
-    row.textContent = `${item.name}
-        (${item.size}): due ${dueDate(item)
-        .toLocaleDateString()}`;
-    document.getElementById("list").append(row);
-    
-    if (item.everyMiles) {
-    const nextMiles = item.lastMiles + item.everyMiles;
-    row.textContent += ` or at ${nextMiles.toLocaleString()} miles`;
-}
+for (const category of ["House", "Car"]) {
+    const heading = document.createElement("h2");
+    heading.textContent = category;
+    const list = document.createElement("ul");
+    document.getElementById("list").append(heading, list);
+
+    for (const item of items.filter(i => i.category === category)) {
+        const row = document.createElement("li");
+        row.textContent = `${item.name} (${item.size}): due ${dueDate(item).toLocaleDateString()}`;
+        if (item.everyMiles) {
+            const nextMiles = item.lastMiles 
+                + item.everyMiles;
+            row.textContent += ` or at
+                 ${nextMiles.toLocaleString()}
+                 miles`;
+        }
+        list.append(row);
+    }
 }
 
 </script>
