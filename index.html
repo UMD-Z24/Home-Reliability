@@ -2,28 +2,38 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Home Reliability</title>
+<title>Uphome</title>
 </head>
 <body>
-<h1>Home Reliability</h1>
+<h1>Uphome</h1>
 <ul id="list"></ul>
 
 <script>
+    const car = { miles: 48200, 
+        asOf: "2026-12-29",
+        milesPerDay: 30 };
+    
     const items = [
          { name: "HVAC air filter", size: "16x25x1", lastDone:
          "2026-10-01", everyDays: 90 },
          { name: "Fridge water filter", size: "Check label", lastDone: "2026-08-15", everyDays: 180},
-         { name: "Car1 engine oil", size: "OW-20",
-            lastDone: "2026-07-10", everyDays: 7500 },
+         { name: "Car1 engine oil", size: "0W-20",
+            lastDone: "2026-07-10", everyDays: 365,
+            lastMiles: 43000, everyMiles:7500 },
 
 
 
     ];
 
     function dueDate(item) { 
-        const date = new Date(item.lastDone + "T00:00");
-        date.setDate(date.getDate() + item.everyDays);
-        return date;
+        const byTime = new Date(item.lastDone + "T00:00");
+        byTime.setDate(byTime.getDate() + item.everyDays);
+        if (!item.everyMiles) return byTime;
+
+        const milesLeft = item.lastMiles + item.everyMiles - car.miles;
+        const byMiles = new Date(car.asOf + "T00:00");
+        byMiles.setDate(byMiles.getDate() + Math.round(milesLeft / car.milesPerDay));
+        return byMiles < byTime ? byMiles : byTime;   
     }
 
 items.sort((a, b) => dueDate(a) - dueDate(b));
@@ -34,6 +44,11 @@ for (const item of items) {
         (${item.size}): due ${dueDate(item)
         .toLocaleDateString()}`;
     document.getElementById("list").append(row);
+    
+    if (item.everyMiles) {
+    const nextMiles = item.lastMiles + item.everyMiles;
+    row.textContent += ` or at ${nextMiles.toLocaleString()} miles`;
+}
 }
 
 </script>
