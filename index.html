@@ -9,7 +9,7 @@
 <div id="list"></div>
 
 <script>
-    const car = { miles: 48200, 
+    const car = JSON.parse(localStorage.getItem("uphome-car")) || { miles: 48200, 
         asOf: "2026-12-29",
         milesPerDay: 30 };
     
@@ -19,7 +19,7 @@
     { id: "car1-oil", category: "Car", group: "Engine", name: "Car1 engine oil", size: "0W-20", description: "Brand XYZ", everyDays: 365, everyMiles: 7500 },
 ];
 
-const log = [
+const log = JSON.parse(localStorage.getItem("uphome-log")) || [
     { itemId: "hvac-filter", date: "2026-10-01" },
     { itemId: "fridge-filter", date: "2026-08-15" },
     { itemId: "car1-oil", date: "2026-07-10", miles: 43000 },
@@ -64,10 +64,38 @@ function lastEntry(item) {
     return element;
     }
 
-items.sort((a, b) => dueDate(a) - dueDate(b));
+
 
 const page = document.getElementById("list");
 
+function markDone(item) {
+    const today = new Date().toLocaleDateString("en-CA");
+    const entry = { itemId: item.id, date: today };
+
+    if (item.everyMiles) {
+        const answer = prompt("Current mileage?", car.miles);
+        if (answer === null) return;
+        const miles = Number(answer.replaceAll(",", ""));
+        if (!(miles >= car.miles)) {
+            alert(`Enter a number that's at least ${car.miles}.`);
+            return;
+        }
+        entry.miles = miles;
+        car.miles = miles;
+        car.asOf = today;
+    } else if (!confirm(`Mark ${item.name} as done today?`)) {
+        return;
+    }
+
+    log.unshift(entry);
+    localStorage.setItem("uphome-log", JSON.stringify(log));
+    localStorage.setItem("uphome-car", JSON.stringify(car));
+    render();
+}
+
+function render() {
+    page.replaceChildren();
+    items.sort((a, b) => dueDate(a) - dueDate(b));
 for (const category of ["House", "Car"]) {
     addText(page, "h2", category);
     const inCategory = items.filter(i => i.category === category);
@@ -88,12 +116,16 @@ for (const category of ["House", "Car"]) {
             const left = addText(page, "p", timeLeft(item));
             if (timeLeft(item).includes("overdue")) left.style.color = "red";
             addText(page, "p", due);
+            const button = addText(page, "button",
+                "Done today");
+            button.onclick = () => markDone(item);
+            
         }
     }
 }
 
-
-
+}
+render();
 </script>
 </body>
 </html>
