@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home Reliability</title>
+</head>
+<body>
+<h1>Home Reliability</h1>
+<ul id="list"></ul>
+
+<script>
+    const items = [
+         { name: "HVAC air filter", size: "16x25x1", lastDone:
+         "2026-10-01", everyDays: 90 },
+         { name: "Fridge water filter", size: "Check label", lastDone: "2026-08-15", everyDays: 180},
+         { name: "Car1 engine oil", size: "OW-20",
+            lastDone: "2026-07-10", everyDays: 7500 },
+
+
+
+    ];
+
+    function dueDate(item) { 
+        const date = new Date(item.lastDone + "T00:00");
+        date.setDate(date.getDate() + item.everyDays);
+        return date;
+    }
+
+items.sort((a, b) => dueDate(a) - dueDate(b));
+
+for (const item of items) {
+    const row = document.createElement("li");
+    row.textContent = `${item.name}
+        (${item.size}): due ${dueDate(item)
+        .toLocaleDateString()}`;
+    document.getElementById("list").append(row);
+}
+
+</script>
+</body>
+</html>
+
