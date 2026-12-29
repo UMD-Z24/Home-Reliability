@@ -25,10 +25,13 @@ const log = JSON.parse(localStorage.getItem("uphome-log")) || [
     { itemId: "car1-oil", date: "2026-07-10", miles: 43000 },
 ];
 
-function lastEntry(item) {
+function entriesFor(item) {
     const entries = log.filter(entry => entry.itemId === item.id);
-    entries.sort((a, b) => b.date.localeCompare(a.date));
-    return entries[0];
+    return entries.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function lastEntry(item) {
+    return entriesFor(item)[0];
 }
 
     function dueDate(item) {
@@ -81,6 +84,7 @@ function markDone(item) {
             return;
         }
         entry.miles = miles;
+        entry.carBefore = { miles: car.miles, asOf: car.asOf };
         car.miles = miles;
         car.asOf = today;
     } else if (!confirm(`Mark ${item.name} as done today?`)) {
@@ -88,10 +92,25 @@ function markDone(item) {
     }
 
     log.unshift(entry);
-    localStorage.setItem("uphome-log", JSON.stringify(log));
-    localStorage.setItem("uphome-car", JSON.stringify(car));
-    render();
-}
+       save();
+        render();
+    }
+
+    function save() {
+        localStorage.setItem("uphome-log", JSON.stringify(log));
+        localStorage.setItem("uphome-car", JSON.stringify(car));
+    }
+
+    function undo(item) {
+        const entry = lastEntry(item);
+        if (!confirm(`Remove the ${entry.date} entry for ${item.name}?`)) return;
+        log.splice(log.indexOf(entry), 1);
+        if (entry.carBefore && car.miles === entry.miles) {
+            Object.assign(car, entry.carBefore);
+        }
+        save();
+        render();
+    }
 
 function render() {
     page.replaceChildren();
@@ -119,7 +138,19 @@ for (const category of ["House", "Car"]) {
             const button = addText(page, "button",
                 "Done today");
             button.onclick = () => markDone(item);
-            
+            const entries = entriesFor(item);
+            if (entries.length > 1) {
+                const undoButton = addText(page, "button", "Undo last");
+                undoButton.onclick = () => undo(item);
+            }
+
+            const details = addText(page, "details", "");
+            addText(details, "summary", `History (${entries.length})`);
+            for (const entry of entries) {
+                let text = new Date(entry.date + "T00:00").toLocaleDateString();
+                if (entry.miles) text += ` at ${entry.miles.toLocaleString()} miles`;
+                addText(details, "p", text);
+            }
         }
     }
 }
