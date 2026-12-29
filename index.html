@@ -14,9 +14,9 @@
         milesPerDay: 30 };
     
     const items = [
-    { id: "hvac-filter", category: "House", name: "HVAC air filter", size: "16x25x1", everyDays: 90 },
-    { id: "fridge-filter", category: "House", name: "Fridge water filter", size: "Check label", everyDays: 180 },
-    { id: "car1-oil", category: "Car", name: "Car1 engine oil", size: "0W-20", everyDays: 365, everyMiles: 7500 },
+    { id: "hvac-filter", category: "House", group: "HVAC", name: "HVAC air filter", size: "16x25x1", everyDays: 90 },
+    { id: "fridge-filter", category: "House", group: "Kitchen", name: "Fridge water filter", size: "Check label", everyDays: 180 },
+    { id: "car1-oil", category: "Car", group: "Engine", name: "Car1 engine oil", size: "0W-20", everyDays: 365, everyMiles: 7500 },
 ];
 
 const log = [
@@ -42,28 +42,57 @@ function lastEntry(item) {
         byMiles.setDate(byMiles.getDate() + Math.round(milesLeft / car.milesPerDay));
         return byMiles < byTime ? byMiles : byTime;   
     }
+    function timeLeft(item) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const days = Math.round((dueDate(item) - today) / 86400000);
+        if (days < 0) return `${-days} days overdue`;
+        if (days === 0) return "Due today";
+
+        let text = `${days} days`;
+        if (item.everyMiles) {
+            const miles = lastEntry(item).miles + item.everyMiles - car.miles;
+            text += ` or ${miles.toLocaleString()} miles`;
+        }
+        return text + " left";
+    }
+
+    function addText(parent, tag, text) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    parent.append(element);
+    return element;
+    }
 
 items.sort((a, b) => dueDate(a) - dueDate(b));
 
-for (const category of ["House", "Car"]) {
-    const heading = document.createElement("h2");
-    heading.textContent = category;
-    const list = document.createElement("ul");
-    document.getElementById("list").append(heading, list);
+const page = document.getElementById("list");
 
-    for (const item of items.filter(i => i.category === category)) {
-        const row = document.createElement("li");
-        row.textContent = `${item.name} (${item.size}): due ${dueDate(item).toLocaleDateString()}`;
-        if (item.everyMiles) {
-            const nextMiles = lastEntry(item).miles 
-                + item.everyMiles;
-            row.textContent += ` or at
-                 ${nextMiles.toLocaleString()}
-                 miles`;
+for (const category of ["House", "Car"]) {
+    addText(page, "h2", category);
+    const inCategory = items.filter(i => i.category === category);
+    const groups = new Set(inCategory.map(i => i.group));
+
+    for (const group of groups) {
+        addText(page, "h3", group);
+
+        for (const item of inCategory.filter(i => i.group === group)) {
+            let due = `Due ${dueDate(item).toLocaleDateString()}`;
+            if (item.everyMiles) {
+                const nextMiles = lastEntry(item).miles + item.everyMiles;
+                due += ` or at ${nextMiles.toLocaleString()} miles`;
+            }
+
+            addText(page, "h4", `${item.name} (${item.size})`);
+            addText(page, "p", item.description);
+            const left = addText(page, "p", timeLeft(item));
+            if (timeLeft(item).includes("overdue")) left.style.color = "red";
+            addText(page, "p", due);
         }
-        list.append(row);
     }
 }
+
+
 
 </script>
 </body>
