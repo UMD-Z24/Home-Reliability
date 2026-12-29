@@ -11,34 +11,87 @@
   p { margin: 4px 0; }
   button { margin: 8px 8px 8px 0; padding: 8px 14px; font: inherit; border: 0; border-radius: 6px; background: #1d6fa5; color: white; cursor: pointer; }
   summary { cursor: pointer; color: #52606d; }
+  form { display: grid; gap: 12px; max-width: 420px; margin: 12px 0 24px; }
+  label { display: grid; gap: 4px; }
+  label.check { display: flex; gap: 8px; }
+  input, select { padding: 8px; font: inherit; border: 1px solid #9aa5b1; border-radius: 6px; }
+  fieldset { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
+  form button { justify-self: start; }
+  button.quiet { background: none; color: #a12626; padding-left: 0; }
+  [hidden] { display: none; }
 </style>
 </head>
 <body>
 <h1>Uphome</h1>
+
+<details>
+  <summary>Add item</summary>
+  <form id="item-form">
+    <label>Category <select name="category" required></select></label>
+    <label>Group <input name="group" list="groups" placeholder="HVAC, Engine, Tires..." required></label>
+    <datalist id="groups"></datalist>
+    <label>Name <input name="name" required></label>
+    <label>Size or part number (optional) <input name="size"></label>
+    <label>Description (optional) <input name="description"></label>
+    <label>Repeat every how many days? <input name="everyDays" type="number" min="1" required></label>
+    <label>Last done <input name="date" type="date" required></label>
+    <fieldset id="item-miles">
+      <label>Or every how many miles? (optional) <input name="everyMiles" type="number" min="1"></label>
+      <label>Mileage when last done <input name="miles" type="number" min="0"></label>
+    </fieldset>
+    <button>Add item</button>
+  </form>
+</details>
+
+<details>
+  <summary>Add category</summary>
+  <form id="category-form">
+    <label>Name <input name="name" placeholder="Yard, Boat, Car 3..." required></label>
+    <label class="check"><input name="tracksMiles" type="checkbox"> This is a vehicle, so track its mileage</label>
+    <fieldset id="category-miles" hidden disabled>
+      <label>Current mileage <input name="miles" type="number" min="0" required></label>
+      <label>Miles driven per year <input name="perYear" type="number" min="1" required></label>
+    </fieldset>
+    <button>Add category</button>
+  </form>
+</details>
+
 <div id="list"></div>
 
 <script>
-    const vehicles = JSON.parse(localStorage.getItem("uphome-vehicles")) || [
+    // A category with miles is a vehicle
+    const categories = JSON.parse(localStorage.getItem("uphome-categories")) || [
+    { name: "House" },
+    ...(JSON.parse(localStorage.getItem("uphome-vehicles")) || [
     { name: "Car 1", miles: 48200, asOf: "2026-12-29", milesPerDay: 30 },
     { name: "Car 2", miles: 91000, asOf: "2026-12-29", milesPerDay: 20 },
+    ]),
 ];
     
-    const items = [
+    const items = JSON.parse(localStorage.getItem("uphome-items")) || [
     { id: "hvac-filter", category: "House", group: "HVAC", name: "HVAC air filter", size: "16x25x1", description: "Brand XYZ", everyDays: 90 },
     { id: "fridge-filter", category: "House", group: "Kitchen", name: "Fridge water filter", size: "Check label", description: "Brand XYZ", everyDays: 180 },
     { id: "car1-oil", category: "Car 1", group: "Engine", name: "Car1 engine oil", size: "0W-20", description: "Brand XYZ", everyDays: 365, everyMiles: 7500 },
     { id: "car2-oil", category: "Car 2", group: "Engine", name: "Car2 engine oil", size: "5W-30", description: "Brand XYZ", everyDays: 365, everyMiles: 5000 },
 ];
 
-const log = JSON.parse(localStorage.getItem("uphome-log")) || [
+const starterLog = [
     { itemId: "hvac-filter", date: "2026-10-01" },
     { itemId: "fridge-filter", date: "2026-08-15" },
     { itemId: "car1-oil", date: "2026-07-10", miles: 43000 },
     { itemId: "car2-oil", date: "2026-09-01", miles: 88500 },
 ];
 
+const log = JSON.parse(localStorage.getItem("uphome-log")) || [];
+
+// Give any item with no saved history its starter entry
+for (const entry of starterLog) {
+    const itemExists = items.some(i => i.id === entry.itemId);
+    if (itemExists && !log.some(e => e.itemId === entry.itemId)) log.push(entry);
+}
+
 function carFor(item) {
-    return vehicles.find(v => v.name === item.category);
+    return categories.find(c => c.name === item.category);
 }
 
 function entriesFor(item) {
@@ -117,7 +170,8 @@ function markDone(item) {
 
     function save() {
         localStorage.setItem("uphome-log", JSON.stringify(log));
-        localStorage.setItem("uphome-vehicles", JSON.stringify(vehicles));
+        localStorage.setItem("uphome-items", JSON.stringify(items));
+        localStorage.setItem("uphome-categories", JSON.stringify(categories));
     }
 
     function undo(item) {
@@ -132,13 +186,115 @@ function markDone(item) {
         render();
     }
 
+function deleteItem(item) {
+    for (const entry of entriesFor(item)) log.splice(log.indexOf(entry), 1);
+    items.splice(items.indexOf(item), 1);
+}
+
+function removeItem(item) {
+    if (!confirm(`Remove ${item.name} and its history?`)) return;
+    deleteItem(item);
+    save();
+    render();
+}
+
+function removeCategory(name) {
+    const inside = items.filter(i => i.category === name);
+    if (!confirm(`Remove ${name}, including ${inside.length} item(s) and their history?`)) return;
+    inside.forEach(deleteItem);
+    categories.splice(categories.findIndex(c => c.name === name), 1);
+    save();
+    render();
+}
+
+const itemForm = document.getElementById("item-form");
+const categoryForm = document.getElementById("category-form");
+
+// Refresh the category and group choices, and only ask for miles on vehicles
+function updateItemForm() {
+    const select = itemForm.elements.category;
+    const chosen = select.value;
+    select.replaceChildren();
+    for (const c of categories) addText(select, "option", c.name);
+    if (categories.some(c => c.name === chosen)) select.value = chosen;
+
+    const groupList = document.getElementById("groups");
+    groupList.replaceChildren();
+    for (const group of new Set(items.map(i => i.group))) addText(groupList, "option", group);
+
+    const category = categories.find(c => c.name === select.value);
+    const isVehicle = category !== undefined && category.miles !== undefined;
+    const milesFields = document.getElementById("item-miles");
+    milesFields.hidden = milesFields.disabled = !isVehicle;
+    itemForm.elements.miles.max = isVehicle ? category.miles : "";
+    itemForm.elements.miles.required = isVehicle && itemForm.elements.everyMiles.value !== "";
+    itemForm.elements.date.max = new Date().toLocaleDateString("en-CA");
+}
+itemForm.oninput = updateItemForm;
+
+itemForm.onsubmit = event => {
+    event.preventDefault();
+    const answers = Object.fromEntries(new FormData(itemForm));
+    const item = {
+        id: "item-" + Date.now(),
+        category: answers.category,
+        group: answers.group.trim(),
+        name: answers.name.trim(),
+        size: answers.size.trim(),
+        description: answers.description.trim(),
+        everyDays: Number(answers.everyDays),
+    };
+    const entry = { itemId: item.id, date: answers.date };
+    if (answers.everyMiles) {
+        item.everyMiles = Number(answers.everyMiles);
+        entry.miles = Number(answers.miles);
+    }
+    items.push(item);
+    log.unshift(entry);
+    save();
+    itemForm.reset();
+    itemForm.elements.category.value = item.category;
+    render();
+};
+
+categoryForm.elements.tracksMiles.onchange = event => {
+    const milesFields = document.getElementById("category-miles");
+    milesFields.hidden = milesFields.disabled = !event.target.checked;
+};
+
+categoryForm.onsubmit = event => {
+    event.preventDefault();
+    const answers = Object.fromEntries(new FormData(categoryForm));
+    const category = { name: answers.name.trim() };
+    if (!category.name) return;
+    if (categories.some(c => c.name.toLowerCase() === category.name.toLowerCase())) {
+        alert(`You already have a category called ${category.name}.`);
+        return;
+    }
+    if (answers.tracksMiles) {
+        category.miles = Number(answers.miles);
+        category.asOf = new Date().toLocaleDateString("en-CA");
+        category.milesPerDay = Number(answers.perYear) / 365;
+    }
+    categories.push(category);
+    save();
+    categoryForm.reset();
+    document.getElementById("category-miles").hidden = document.getElementById("category-miles").disabled = true;
+    render();
+};
+
 function render() {
+    updateItemForm();
     page.replaceChildren();
     items.sort((a, b) => dueDate(a) - dueDate(b));
-for (const category of ["House", ...vehicles.map(v => v.name)]) {
+for (const { name: category } of categories) {
     addText(page, "h2", category);
+    const removeButton = addText(page, "button", "Remove category");
+    removeButton.className = "quiet";
+    removeButton.onclick = () => removeCategory(category);
     const inCategory = items.filter(i => i.category === category);
     const groups = new Set(inCategory.map(i => i.group));
+    if (inCategory.length === 0) addText(page, "p", "Nothing here yet.");
 
     for (const group of groups) {
         addText(page, "h3", group);
@@ -150,8 +306,8 @@ for (const category of ["House", ...vehicles.map(v => v.name)]) {
                 due += ` or at ${nextMiles.toLocaleString()} miles`;
             }
 
-            addText(page, "h4", `${item.name} (${item.size})`);
-            addText(page, "p", item.description);
+            addText(page, "h4", item.size ? `${item.name} (${item.size})` : item.name);
+            if (item.description) addText(page, "p", item.description);
             const left = addText(page, "p", timeLeft(item));
             if (timeLeft(item).includes("overdue")) left.style.color = "red";
             addText(page, "p", due);
@@ -163,6 +319,10 @@ for (const category of ["House", ...vehicles.map(v => v.name)]) {
                 const undoButton = addText(page, "button", "Undo last");
                 undoButton.onclick = () => undo(item);
             }
+
+            const removeButton = addText(page, "button", "Remove item");
+            removeButton.className = "quiet";
+            removeButton.onclick = () => removeItem(item);
 
             const details = addText(page, "details", "");
             addText(details, "summary", `History (${entries.length})`);
