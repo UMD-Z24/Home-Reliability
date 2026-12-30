@@ -2,29 +2,85 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Uphome</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; color: #1f2933; background: #f6f7f9; }
-  h2 { margin-top: 40px; padding-bottom: 6px; border-bottom: 2px solid #d5dbe1; }
-  h3 { color: #52606d; }
-  h4 { margin: 24px 0 4px; font-size: 1.1rem; }
+  /* Colors live here, so changing the look means editing one place.
+     Each one is light-dark(color in light mode, color in dark mode) */
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#eef2f1, #101a18);
+    --card: light-dark(#ffffff, #1a2724);
+    --text: light-dark(#17302b, #e6efec);
+    --muted: light-dark(#566b66, #9fb3ad);
+    --line: light-dark(#d3dedb, #30413c);
+    --accent: light-dark(#17614f, #7fd1b9);
+    --on-accent: light-dark(#ffffff, #0d211c);
+    --ok: light-dark(#1f7a4d, #74cf9c);
+    --soon: light-dark(#925800, #f0b95a);
+    --overdue: light-dark(#b3261e, #ff9088);
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; line-height: 1.45; max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; color: var(--text); background: var(--page); }
+  h1 { margin: 0; font-size: 2rem; letter-spacing: -0.02em; }
+  h2 { margin: 0; font-size: 1.4rem; }
+  h3 { margin: 20px 0 8px; font-size: 1rem; color: var(--muted); }
+  h4 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
   p { margin: 4px 0; }
-  button { margin: 8px 8px 8px 0; padding: 8px 14px; font: inherit; border: 0; border-radius: 6px; background: #1d6fa5; color: white; cursor: pointer; }
-  summary { cursor: pointer; color: #52606d; }
-  form { display: grid; gap: 12px; max-width: 420px; margin: 12px 0 24px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  #summary { margin: 4px 0 20px; color: var(--muted); }
+  .category-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 40px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .category-head button { margin-left: auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; }
+  .card, .add { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .card { padding: 16px; }
+  .muted { color: var(--muted); font-size: 0.92rem; }
+
+  /* Each card gets one of these classes, which sets the color of its status and bar */
+  .ok { --status: var(--ok); }
+  .soon { --status: var(--soon); }
+  .overdue { --status: var(--overdue); }
+  .status { margin-top: 12px; font-weight: 650; color: var(--status); }
+  .bar { height: 6px; margin: 6px 0; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .bar div { height: 100%; background: var(--status); }
+
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+  button { padding: 8px 14px; font: inherit; font-weight: 600; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+  button:hover { filter: brightness(1.1); }
+  button.secondary { background: none; color: var(--accent); }
+  button.quiet { padding: 8px 4px; border-color: transparent; background: none; color: var(--muted); font-size: 0.9rem; font-weight: 400; }
+  button.quiet:hover { color: var(--overdue); text-decoration: underline; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  summary { cursor: pointer; color: var(--muted); font-size: 0.92rem; }
+  .add { margin-bottom: 8px; padding: 12px 16px; }
+  .add summary { color: var(--accent); font-size: 1rem; font-weight: 600; }
+  form { display: grid; gap: 12px; max-width: 420px; margin: 16px 0 8px; }
   label { display: grid; gap: 4px; }
   label.check { display: flex; gap: 8px; }
-  input, select { padding: 8px; font: inherit; border: 1px solid #9aa5b1; border-radius: 6px; }
-  fieldset { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
+  input, select { min-width: 0; padding: 8px 10px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--muted); border-radius: 8px; }
+  input[type="checkbox"] { accent-color: var(--accent); }
+  fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
   form button { justify-self: start; }
-  button.quiet { background: none; color: #a12626; padding-left: 0; }
   [hidden] { display: none; }
 </style>
+<script>
+    // Use the saved theme before the page appears, so it doesn't flash the wrong colors
+    const savedTheme = localStorage.getItem("uphome-theme");
+    if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+</script>
 </head>
 <body>
-<h1>Uphome</h1>
+<header>
+  <h1>Uphome</h1>
+  <button id="theme-button" class="secondary"></button>
+</header>
+<p id="summary"></p>
 
-<details>
+<details class="add">
   <summary>Add item</summary>
   <form id="item-form">
     <label>Category <select name="category" required></select></label>
@@ -43,7 +99,7 @@
   </form>
 </details>
 
-<details>
+<details class="add">
   <summary>Add category</summary>
   <form id="category-form">
     <label>Name <input name="name" placeholder="Yard, Boat, Car 3..." required></label>
@@ -283,59 +339,127 @@ categoryForm.onsubmit = event => {
     render();
 };
 
+// Make an empty box with a class name, ready to put things in
+function addBox(parent, className) {
+    const box = addText(parent, "div", "");
+    box.className = className;
+    return box;
+}
+
+function daysUntilDue(item) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return Math.round((dueDate(item) - today) / 86400000);
+}
+
+// These names match the color classes in the CSS
+function statusOf(item) {
+    const days = daysUntilDue(item);
+    if (days < 0) return "overdue";
+    if (days <= 14) return "soon";
+    return "ok";
+}
+
+// How much of the time between "last done" and "due" has gone by, from 0 to 100
+function percentUsed(item) {
+    const start = new Date(lastEntry(item).date + "T00:00");
+    const total = dueDate(item) - start;
+    if (total <= 0) return 100;
+    return Math.min(100, Math.max(0, (Date.now() - start) / total * 100));
+}
+
+function renderSummary() {
+    const overdue = items.filter(i => statusOf(i) === "overdue").length;
+    const soon = items.filter(i => statusOf(i) === "soon").length;
+    let text = "Everything is up to date.";
+    if (items.length === 0) text = "Add your first item to get started.";
+    else if (overdue || soon) text = `${overdue} overdue, ${soon} due in the next two weeks`;
+    document.getElementById("summary").textContent = text;
+}
+
+function renderItem(parent, item) {
+    const card = addBox(parent, `card ${statusOf(item)}`);
+    addText(card, "h4", item.name);
+    const about = [item.size, item.description].filter(Boolean).join(", ");
+    if (about) addText(card, "p", about).className = "muted";
+
+    addText(card, "p", timeLeft(item)).className = "status";
+    addBox(addBox(card, "bar"), "").style.width = `${percentUsed(item)}%`;
+
+    let due = `Due ${dueDate(item).toLocaleDateString()}`;
+    if (item.everyMiles) {
+        const nextMiles = lastEntry(item).miles + item.everyMiles;
+        due += ` or at ${nextMiles.toLocaleString()} miles`;
+    }
+    addText(card, "p", due).className = "muted";
+
+    const entries = entriesFor(item);
+    const actions = addBox(card, "actions");
+    addText(actions, "button", "Done today").onclick = () => markDone(item);
+    if (entries.length > 1) {
+        const undoButton = addText(actions, "button", "Undo last");
+        undoButton.className = "secondary";
+        undoButton.onclick = () => undo(item);
+    }
+    const removeButton = addText(actions, "button", "Remove item");
+    removeButton.className = "quiet";
+    removeButton.onclick = () => removeItem(item);
+
+    const details = addText(card, "details", "");
+    addText(details, "summary", `History (${entries.length})`);
+    for (const entry of entries) {
+        let text = new Date(entry.date + "T00:00").toLocaleDateString();
+        if (entry.miles) text += ` at ${entry.miles.toLocaleString()} miles`;
+        addText(details, "p", text).className = "muted";
+    }
+}
+
 function render() {
     updateItemForm();
+    renderSummary();
     page.replaceChildren();
     items.sort((a, b) => dueDate(a) - dueDate(b));
-for (const { name: category } of categories) {
-    addText(page, "h2", category);
-    const removeButton = addText(page, "button", "Remove category");
-    removeButton.className = "quiet";
-    removeButton.onclick = () => removeCategory(category);
-    const inCategory = items.filter(i => i.category === category);
-    const groups = new Set(inCategory.map(i => i.group));
-    if (inCategory.length === 0) addText(page, "p", "Nothing here yet.");
 
-    for (const group of groups) {
-        addText(page, "h3", group);
+    for (const { name: category, miles } of categories) {
+        const head = addBox(page, "category-head");
+        addText(head, "h2", category);
+        if (miles !== undefined) addText(head, "span", `${miles.toLocaleString()} miles`).className = "muted";
+        const removeButton = addText(head, "button", "Remove category");
+        removeButton.className = "quiet";
+        removeButton.onclick = () => removeCategory(category);
 
-        for (const item of inCategory.filter(i => i.group === group)) {
-            let due = `Due ${dueDate(item).toLocaleDateString()}`;
-            if (item.everyMiles) {
-                const nextMiles = lastEntry(item).miles + item.everyMiles;
-                due += ` or at ${nextMiles.toLocaleString()} miles`;
-            }
+        const inCategory = items.filter(i => i.category === category);
+        if (inCategory.length === 0) addText(page, "p", "Nothing here yet.").className = "muted";
 
-            addText(page, "h4", item.size ? `${item.name} (${item.size})` : item.name);
-            if (item.description) addText(page, "p", item.description);
-            const left = addText(page, "p", timeLeft(item));
-            if (timeLeft(item).includes("overdue")) left.style.color = "red";
-            addText(page, "p", due);
-            const button = addText(page, "button",
-                "Done today");
-            button.onclick = () => markDone(item);
-            const entries = entriesFor(item);
-            if (entries.length > 1) {
-                const undoButton = addText(page, "button", "Undo last");
-                undoButton.onclick = () => undo(item);
-            }
-
-            const removeButton = addText(page, "button", "Remove item");
-            removeButton.className = "quiet";
-            removeButton.onclick = () => removeItem(item);
-
-            const details = addText(page, "details", "");
-            addText(details, "summary", `History (${entries.length})`);
-            for (const entry of entries) {
-                let text = new Date(entry.date + "T00:00").toLocaleDateString();
-                if (entry.miles) text += ` at ${entry.miles.toLocaleString()} miles`;
-                addText(details, "p", text);
-            }
+        for (const group of new Set(inCategory.map(i => i.group))) {
+            addText(page, "h3", group);
+            const cards = addBox(page, "cards");
+            for (const item of inCategory.filter(i => i.group === group)) renderItem(cards, item);
         }
     }
 }
 
+const themeButton = document.getElementById("theme-button");
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
+// The saved choice wins. Without one, follow the computer's setting
+function currentTheme() {
+    return document.documentElement.dataset.theme || (systemDark.matches ? "dark" : "light");
 }
+
+function updateThemeButton() {
+    themeButton.textContent = currentTheme() === "dark" ? "Light mode" : "Dark mode";
+}
+
+themeButton.onclick = () => {
+    const theme = currentTheme() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("uphome-theme", theme);
+    updateThemeButton();
+};
+systemDark.onchange = updateThemeButton;
+
+updateThemeButton();
 render();
 </script>
 </body>
