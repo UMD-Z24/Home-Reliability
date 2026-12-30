@@ -65,6 +65,9 @@
   input[type="checkbox"] { accent-color: var(--accent); }
   fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
   form button { justify-self: start; }
+  #chat { display: grid; gap: 8px; max-height: 420px; margin-top: 12px; overflow-y: auto; }
+  .bubble { max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 12px; justify-self: start; background: var(--page); white-space: pre-line; }
+  .bubble.you { justify-self: end; background: var(--accent); color: var(--on-accent); }
   [hidden] { display: none; }
 </style>
 <script>
@@ -79,6 +82,12 @@
   <button id="theme-button" class="secondary"></button>
 </header>
 <p id="summary"></p>
+
+<details class="add" id="help">
+  <summary>Something not working?</summary>
+  <div id="chat" role="log" tabindex="0" aria-label="Troubleshooting chat"></div>
+  <div id="chat-choices" class="actions"></div>
+</details>
 
 <details class="add">
   <summary>Add item</summary>
@@ -438,6 +447,183 @@ function render() {
         }
     }
 }
+
+// ---- Troubleshooting chat ----
+// The failure modes behind the chat. Users never see this list or its numbers.
+// likelihood: 1 (rare) to 10 (very common). These are estimates, so adjust them as you learn.
+// ok / bad: the two answers. "bad" means this could be the cause, so the chat gives the fix.
+// item: finds the matching maintenance item, so its history can change the order.
+const guides = [
+    {
+        symptom: "AC runs but won't cool",
+        still: "Still not cooling",
+        safety: "Safety first. Do you notice a burning smell, smoke, sparks, or a breaker that keeps tripping?",
+        danger: "Stop here and leave the system off. If there is smoke or fire, get everyone out and call emergency services from outside.\n\nOtherwise, switch the AC off at the thermostat and call a licensed HVAC technician or electrician. Don't reset the breaker again.",
+        causes: [
+            {
+                id: "thermostat", name: "Thermostat settings", likelihood: 6,
+                ask: "Is the thermostat on Cool, set below the room temperature, with the fan on Auto?",
+                ok: "Yes, all set", bad: "No, it wasn't",
+                fix: "Set it to Cool, a few degrees below the room temperature, with the fan on Auto. Give it about 15 minutes, then feel for cool air at a vent.",
+            },
+            {
+                id: "filter", name: "Clogged air filter", likelihood: 8,
+                item: i => /filter/i.test(i.name) && /hvac|furnace|\bair\b|\bac\b/i.test(`${i.name} ${i.group}`),
+                ask: "Turn the system off, slide out the air filter and hold it up to a light. Can you see light through it?",
+                ok: "Yes, it's clean", bad: "No, it's dirty",
+                fix: "Put in a new filter of the same size, with the arrow pointing the way the air flows. Turn the system back on and give it an hour or two.",
+            },
+            {
+                id: "ice", name: "Frozen indoor coil", likelihood: 5,
+                ask: "Look at the indoor unit and the larger copper pipe running to it, without opening any panels. Any frost or ice?",
+                ok: "No ice", bad: "Yes, there's ice",
+                fix: "Turn cooling off and set the fan to On so the ice melts. This can take up to a day, so put towels down for drips. Don't chip at the ice. Make sure the filter is clean, then try cooling again. If the ice comes back, call a technician.",
+            },
+            {
+                id: "vents", name: "Blocked vents", likelihood: 3,
+                ask: "Are the vents open, with no furniture or rugs covering them, including the large return vent?",
+                ok: "Yes, all clear", bad: "No, some are blocked",
+                fix: "Open the vents and clear the space around them, then give it an hour.",
+            },
+            {
+                id: "outdoor-off", name: "Outdoor unit not running", likelihood: 5,
+                ask: "With the AC calling for cooling, is the fan on the outdoor unit spinning? Just look, and keep your hands clear.",
+                ok: "Yes, it's spinning", bad: "No, it's stopped",
+                fix: "Check the AC breaker in your electrical panel. If it has tripped, reset it once only. If it trips again, or the fan still won't run, leave the AC off and call a technician. Don't open the outdoor unit, because parts inside can hold a dangerous charge even with the power off.",
+            },
+            {
+                id: "outdoor-dirty", name: "Dirty outdoor unit", likelihood: 5,
+                ask: "Is the outdoor unit clear of leaves, dirt and plants, with about two feet of space around it?",
+                ok: "Yes, it's clear", bad: "No, it's dirty or crowded",
+                fix: "Switch the unit off at the breaker. Clear away debris and plants, then rinse the outside fins gently with a garden hose, never a pressure washer. Let it dry, turn it back on and give it an hour.",
+            },
+        ],
+        callPro: "We've been through the checks that are safe to do yourself. What's left, such as low refrigerant, a failed part or leaking ducts, needs a licensed HVAC technician.",
+    },
+];
+
+// A saved chat lets someone leave to try a fix and come back to the same spot
+const newChat = () => ({ stage: "start", messages: [{ from: "app", text: "What's going on?" }], findings: {} });
+let chat = JSON.parse(localStorage.getItem("uphome-chat")) || newChat();
+const repairs = JSON.parse(localStorage.getItem("uphome-repairs")) || [];
+
+const chatGuide = () => guides.find(g => g.symptom === chat.symptom);
+const chatCause = () => chatGuide().causes.find(c => c.id === chat.cause);
+const itemForCause = cause => cause.item && items.find(cause.item);
+
+// Start from how common a cause is, then adjust for this home's own history
+function causeScore(cause) {
+    let score = cause.likelihood;
+    const item = itemForCause(cause);
+    if (item && daysUntilDue(item) <= 0) score *= 2;
+    else if (item && percentUsed(item) < 30) score *= 0.5;
+    if (repairs.some(r => r.symptom === chat.symptom && r.cause === cause.id)) score *= 1.5;
+    return score;
+}
+
+function historyNote(cause) {
+    const item = itemForCause(cause);
+    if (!item) return "";
+    const days = daysUntilDue(item);
+    if (days < 0) return `Your ${item.name} is ${-days} days overdue, so this is a likely cause.\n\n`;
+    if (days === 0) return `Your ${item.name} is due today, so this is worth checking.\n\n`;
+    return `You last did your ${item.name} on ${new Date(lastEntry(item).date + "T00:00").toLocaleDateString()}, but it's worth a look.\n\n`;
+}
+
+const say = text => chat.messages.push({ from: "app", text });
+
+function askNext() {
+    const left = chatGuide().causes.filter(c => !(c.id in chat.findings));
+    left.sort((a, b) => causeScore(b) - causeScore(a));
+    if (left.length === 0) {
+        const checked = chatGuide().causes.map(c => `- ${c.name}: ${chat.findings[c.id]}`).join("\n");
+        say(`${chatGuide().callPro}\n\nHere's what to tell them:\n${checked}`);
+        chat.stage = "end";
+        return;
+    }
+    chat.cause = left[0].id;
+    chat.stage = "ask";
+    say(historyNote(left[0]) + left[0].ask);
+}
+
+function fixed() {
+    const cause = chatCause();
+    repairs.push({ date: new Date().toLocaleDateString("en-CA"), symptom: chat.symptom, cause: cause.id });
+    localStorage.setItem("uphome-repairs", JSON.stringify(repairs));
+    const item = itemForCause(cause);
+    say("Great, glad it's working. I'll remember what fixed it in case this happens again."
+        + (item ? `\n\nWant to mark ${item.name} as done, so your next reminder is right?` : ""));
+    chat.stage = item ? "log" : "end";
+}
+
+// The answers on offer at each stage, and what each one does
+function chatChoices() {
+    const finding = (text, next) => () => { chat.findings[chat.cause] = text; next(); };
+    if (chat.stage === "start") return guides.map(g => [g.symptom, () => {
+        chat.symptom = g.symptom;
+        chat.stage = "safety";
+        say(g.safety);
+    }]);
+    if (chat.stage === "safety") return [
+        ["No, none of those", askNext],
+        ["Yes", () => { say(chatGuide().danger); chat.stage = "end"; }],
+    ];
+    if (chat.stage === "ask") return [
+        [chatCause().ok, finding("checked, looks fine", askNext)],
+        [chatCause().bad, () => {
+            say(`${chatCause().fix}\n\nYour place here is saved, so you can come back and tell me how it went.`);
+            chat.stage = "fix";
+        }],
+        ["Can't check", finding("not checked", askNext)],
+    ];
+    if (chat.stage === "fix") return [
+        ["That fixed it", fixed],
+        [chatGuide().still, finding("found a problem, but the fix didn't solve it", askNext)],
+    ];
+    if (chat.stage === "log") return [
+        ["Mark as done", () => {
+            const item = itemForCause(chatCause());
+            if (item) markDone(item);
+            chat.stage = "end";
+        }],
+        ["No thanks", () => { chat.stage = "end"; }],
+    ];
+    return [];
+}
+
+function renderChat() {
+    const box = document.getElementById("chat");
+    const choices = document.getElementById("chat-choices");
+    box.replaceChildren();
+    choices.replaceChildren();
+    for (const m of chat.messages) addText(box, "p", m.text).className = `bubble ${m.from}`;
+
+    const update = () => {
+        localStorage.setItem("uphome-chat", JSON.stringify(chat));
+        renderChat();
+        (choices.querySelector("button") || box).focus();
+    };
+    for (const [label, action] of chatChoices()) {
+        const button = addText(choices, "button", label);
+        button.className = "secondary";
+        button.onclick = () => {
+            chat.messages.push({ from: "you", text: label });
+            action();
+            update();
+        };
+    }
+    if (chat.stage !== "start") {
+        const restart = addText(choices, "button", "Start over");
+        restart.className = "quiet";
+        restart.onclick = () => { chat = newChat(); update(); };
+    }
+    box.scrollTop = box.scrollHeight;
+}
+
+const help = document.getElementById("help");
+help.ontoggle = renderChat;
+if (chat.stage !== "start" && chat.stage !== "end") help.open = true;
+renderChat();
 
 const themeButton = document.getElementById("theme-button");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
